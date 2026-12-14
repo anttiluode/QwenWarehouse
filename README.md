@@ -1,5 +1,7 @@
 # QwenWarehouse
 
+![pic](pic.png)
+
 A warehouse shift run by frozen Qwen3-1.7B. Customers pull into the loading dock with orders. Four workers read the order board, decide what to fetch, guess which aisle it is in, walk there, pick it off the shelf and carry it to the right car. A dock board counts orders delivered, average time to delivery, the fastest order, items per minute, and customers who gave up waiting.
 
 Nothing is scripted. Every choice and every line a worker says comes from Qwen. You can place orders and radio workers from the page while it runs.
