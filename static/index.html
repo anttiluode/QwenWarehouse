@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QwenWarehouse</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --board: #1d2733;
+    --board-2: #26323f;
+    --line: #36475a;
+    --chalk: #eef0ea;
+    --dim: #9eabb8;
+    --safety: #f2c230;
+    --go: #4fd18b;
+    --late: #ef6b4f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #10151b; color: var(--chalk);
+    font-family: 'Barlow', system-ui, sans-serif; font-size: 15px; }
+  #app { display: flex; height: 100vh; }
+  #stage { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+  #stage canvas { display: block; }
+  #overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+
+  /* the dock board across the top */
+  #board { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex;
+    background: #1d2733ee; border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+    box-shadow: 0 10px 30px #0008; pointer-events: none; }
+  #board div { padding: 8px 18px 7px; text-align: center; border-left: 1px solid var(--line); min-width: 112px; }
+  #board div:first-child { border-left: 0; }
+  #board b { display: block; font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 34px;
+    line-height: 1; color: var(--safety); font-variant-numeric: tabular-nums; }
+  #board span { font-size: 12.5px; color: var(--dim); }
+  #clock { position: absolute; top: 14px; left: 14px; font-family: 'Barlow Condensed', sans-serif;
+    font-size: 20px; color: var(--chalk); background: #1d2733e8; border: 1px solid var(--line);
+    border-radius: 8px; padding: 4px 10px; font-variant-numeric: tabular-nums; }
+
+  .tag { position: absolute; transform: translate(-50%, -100%); text-align: center; white-space: nowrap; }
+  .tag .name { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 16px;
+    text-shadow: 0 1px 3px #000, 0 0 8px #000a; }
+  .tag .carry { font-size: 20px; line-height: 1; filter: drop-shadow(0 2px 2px #0009); }
+  .bubble { font-size: 15px; line-height: 1.3; color: #1b2430; background: #fbfaf5; border-radius: 12px;
+    padding: 7px 11px; margin-bottom: 6px; max-width: 280px; white-space: normal; box-shadow: 0 6px 18px #0007;
+    position: relative; }
+  .bubble::after { content: ''; position: absolute; left: 50%; bottom: -7px; margin-left: -7px;
+    border: 7px solid transparent; border-bottom: 0; border-top-color: #fbfaf5; }
+  .bubble.thought { font-style: italic; background: #dfe6ee; }
+  .bubble.thought::after { border-top-color: #dfe6ee; }
+
+  .card { position: absolute; transform: translate(-50%, -100%); background: #fbfaf5; color: #1b2430;
+    border-radius: 10px; padding: 6px 9px 7px; min-width: 120px; box-shadow: 0 6px 18px #0008; }
+  .card .cust { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 16px; }
+  .card .goods { font-size: 22px; line-height: 1.15; margin: 2px 0 3px; letter-spacing: 2px; }
+  .card .goods i { font-style: normal; position: relative; }
+  .card .goods i.done { opacity: 0.35; }
+  .card .goods i.done::after { content: '✓'; position: absolute; right: -3px; bottom: -4px; font-size: 14px;
+    color: #178a4c; font-weight: 700; opacity: 1; }
+  .card .goods i.taken { text-decoration: underline 2px #3d7bd9; }
+  .card .bar { height: 5px; border-radius: 3px; background: #dde1e6; overflow: hidden; }
+  .card .bar div { height: 100%; background: var(--go); }
+  .card .secs { font-size: 12.5px; color: #4b5866; margin-top: 2px; }
+  .pop { position: absolute; transform: translate(-50%, -100%); font-family: 'Barlow Condensed', sans-serif;
+    font-weight: 700; font-size: 22px; color: var(--go); text-shadow: 0 2px 4px #000; white-space: nowrap; }
+  .pop.big { font-size: 30px; color: var(--safety); }
+
+  #controls { position: absolute; left: 14px; right: 14px; bottom: 14px; display: flex; flex-wrap: wrap; gap: 8px;
+    align-items: center; pointer-events: auto; }
+  #controls button, #controls select, #controls input {
+    font: inherit; color: var(--chalk); background: #1d2733e8; border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 11px; }
+  #controls input { width: 200px; }
+  #controls #radio { width: 150px; }
+  #controls button:hover { border-color: var(--safety); }
+  #controls :focus-visible { outline: 2px solid var(--safety); outline-offset: 1px; }
+  #controls .gap { width: 4px; }
+
+  aside { width: 390px; flex: none; background: var(--board); border-left: 1px solid var(--line);
+    display: flex; flex-direction: column; min-height: 0; }
+  aside header { padding: 14px 18px 8px; }
+  aside h1 { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 30px; margin: 0; letter-spacing: 0.5px; }
+  aside header p { margin: 3px 0 0; color: var(--dim); font-size: 13.5px; line-height: 1.4; }
+  #crew { padding: 0 18px; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+  .w { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 0 11px; border-top: 1px solid var(--line); }
+  .w:first-child { border-top: 0; }
+  .w .nm { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 21px; display: flex; align-items: center; gap: 8px; }
+  .w .vest { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .w .rank { color: var(--dim); font-size: 14px; font-weight: 500; }
+  .w .num { text-align: right; font-size: 13px; color: var(--dim); }
+  .w .num b { font-family: 'Barlow Condensed', sans-serif; font-size: 22px; color: var(--chalk); }
+  .w .doing { grid-column: 1; font-size: 13.5px; color: #c7d1db; }
+  .w .think { grid-column: 1 / 3; font-style: italic; font-size: 14.5px; margin-top: 3px; }
+  .w ul { grid-column: 1 / 3; list-style: none; margin: 3px 0 0; padding: 0; font-size: 13px; color: #b8c4cf; }
+  .w ul span { color: #7f8d9b; }
+  .w svg { grid-row: 2 / 4; grid-column: 2; justify-self: end; }
+  #feed { border-top: 1px solid var(--line); padding: 10px 18px 14px; height: 30vh; overflow-y: auto;
+    font-size: 13.5px; line-height: 1.45; flex: none; background: var(--board-2); }
+  #feed div { margin-bottom: 3px; color: #d5dde4; }
+  #feed .t { color: #7f8d9b; font-size: 12px; margin-right: 6px; font-variant-numeric: tabular-nums; }
+  #feed .done { color: var(--safety); }
+  #feed .missed { color: var(--late); }
+  #feed .talk { color: #e3ecf5; }
+  #err { position: absolute; top: 90px; left: 50%; transform: translateX(-50%); color: var(--late); font-size: 15px; }
+  @media (max-width: 900px) {
+    #app { flex-direction: column; }
+    aside { width: 100%; height: 42vh; border-left: 0; border-top: 1px solid var(--line); }
+    #board div { min-width: 0; padding: 6px 10px; } #board b { font-size: 24px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="overlay"></div>
+    <div id="clock"></div>
+    <div id="board">
+      <div><b id="s-done">0</b><span>orders delivered</span></div>
+      <div><b id="s-avg">–</b><span>average time to delivery</span></div>
+      <div><b id="s-best">–</b><span>fastest order</span></div>
+      <div><b id="s-rate">–</b><span>items per minute</span></div>
+      <div><b id="s-wait">0</b><span>cars waiting</span></div>
+      <div><b id="s-miss">0</b><span>customers gave up</span></div>
+    </div>
+    <div id="err"></div>
+    <div id="controls">
+      <button id="pause">Pause</button>
+      <select id="speed" aria-label="Speed">
+        <option value="0.5">Half speed</option><option value="1" selected>Normal speed</option>
+        <option value="2">Double speed</option><option value="3">Triple speed</option>
+      </select>
+      <select id="cam" aria-label="Camera"><option value="overview">Overview</option><option value="top">Top-down</option>
+        <option value="tour">Camera tour</option></select>
+      <span class="gap"></span>
+      <input id="order" placeholder="Place an order: guitar and teddy bear" maxlength="120">
+      <button id="send-order">Order</button>
+      <span class="gap"></span>
+      <select id="who" aria-label="Radio to"></select>
+      <input id="radio" placeholder="Radio a worker" maxlength="160">
+      <button id="send-radio">Send</button>
+    </div>
+  </div>
+  <aside>
+    <header>
+      <h1>QwenWarehouse</h1>
+      <p>Every worker is frozen Qwen3-1.7B. It reads the order board, guesses which aisle things are in, feels where things are through its heading ring, and talks with coworkers it passes.</p>
+    </header>
+    <div id="crew"></div>
+    <div id="feed" aria-live="polite"></div>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = id => document.getElementById(id);
+const stage = $('stage'), overlay = $('overlay');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+stage.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#151b22');
+scene.fog = new THREE.Fog('#151b22', 45, 95);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.46;
+scene.add(new THREE.HemisphereLight('#dfe8f5', '#5a5348', 1.35));
+const sun = new THREE.DirectionalLight('#fff6e8', 1.25);
+sun.position.set(30, 45, 20);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 140 });
+scene.add(sun);
+
+const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const EMOJI_FONT = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+
+function textTexture(lines, opts = {}) {
+  const c = document.createElement('canvas');
+  c.width = opts.w || 256; c.height = opts.h || 256;
+  const g = c.getContext('2d');
+  if (opts.bg) { g.fillStyle = opts.bg; g.fillRect(0, 0, c.width, c.height); }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const l of lines) { g.font = l.font; g.fillStyle = l.color || '#000'; g.fillText(l.text, l.x ?? c.width / 2, l.y); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+const emojiCache = new Map();
+function emojiTex(e) {
+  if (!emojiCache.has(e)) emojiCache.set(e, textTexture([{ text: e, font: `170px ${EMOJI_FONT}`, y: 140 }]));
+  return emojiCache.get(e);
+}
+
+let L = null, W = 0, H = 0, cam = 'overview', tourIndex = -1, tourAt = 0;
+const workers = new Map(), tags = new Map(), cars = new Map(), cards = new Map();
+
+function resize() {
+  const r = stage.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  renderer.domElement.style.width = r.width + 'px'; renderer.domElement.style.height = r.height + 'px';
+  camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+function overview(top) {
+  controls.target.set(W / 2, 0, H / 2 + 1);
+  if (top) camera.position.set(W / 2, 52, H / 2 + 1.01);
+  else camera.position.set(W / 2, 30, H + 22);
+  controls.update();
+}
+
+function buildWorld(l) {
+  L = l; W = l.w; H = l.h;
+  // concrete floor and road
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, 24), std('#bfbab0'));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, 12); floor.receiveShadow = true; scene.add(floor);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(W + 40, 6), std('#3d4146'));
+  road.rotation.x = -Math.PI / 2; road.position.set(W / 2, 0.005, 27); road.receiveShadow = true; scene.add(road);
+  for (let x = -18; x < W + 20; x += 3) {
+    const d = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.12), std('#e9e4d4'));
+    d.rotation.x = -Math.PI / 2; d.position.set(x, 0.01, 28.3); scene.add(d);
+  }
+  // dock edge hazard stripe and drop marks
+  for (let x = 1; x < W - 1; x++) {
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.35), std(x % 2 ? '#f2c230' : '#22262b'));
+    s.rotation.x = -Math.PI / 2; s.position.set(x + 0.5, 0.012, 23.85); scene.add(s);
+  }
+  for (const b of l.bays) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.6, 28), std('#f2c230'));
+    m.rotation.x = -Math.PI / 2; m.position.set(b.drop[0], 0.015, b.drop[1]); scene.add(m);
+    for (const s of [-1.7, 1.7]) {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 3.6), std('#e9e4d4'));
+      p.rotation.x = -Math.PI / 2; p.position.set(b.x + s, 0.012, 26.4); scene.add(p);
+    }
+  }
+  // yellow aisle lines
+  const lineMat = std('#e3b62a');
+  for (const a of l.aisles) for (const x of [a.x0 + 0.08, a.x1 + 0.92]) {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 12.6), lineMat);
+    p.rotation.x = -Math.PI / 2; p.position.set(x, 0.01, 9.5); scene.add(p);
+  }
+  // outer walls
+  const wallMat = std('#8d96a0');
+  for (const [x, z, w, d] of [[W / 2, 0.5, W, 1], [0.5, 12, 1, 24], [W - 0.5, 12, 1, 24]]) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 3, d), wallMat);
+    m.position.set(x, 1.5, z); m.receiveShadow = true; scene.add(m);
+  }
+  // racks: blue uprights, orange beams, cardboard
+  const up = std('#2d5b8c', { metalness: 0.3, roughness: 0.5 }), beam = std('#e2672b', { metalness: 0.2, roughness: 0.5 });
+  const box = std('#c69a68'), box2 = std('#b48553');
+  for (const rx of [3, 9, 15, 21, 27, 33, 39]) {
+    for (let y = 3; y <= 16; y += 3.25) {
+      for (const dx of [0.12, 0.88]) {
+        const u = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.6, 0.08), up);
+        u.position.set(rx + dx, 1.3, y); u.castShadow = true; scene.add(u);
+      }
+    }
+    for (const h of [0.15, 0.95, 1.75, 2.5]) for (const dx of [0.12, 0.88]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 13), beam);
+      b.position.set(rx + dx, h, 9.5); b.castShadow = true; scene.add(b);
+    }
+    for (let y = 3.3; y < 15.8; y += 0.9) for (const h of [1.15, 1.95]) {
+      if (((rx * 7 + y * 13 + h * 5) | 0) % 3 === 0) continue;
+      const s = 0.45 + ((rx + y * 3) % 3) * 0.08;
+      const c = new THREE.Mesh(new THREE.BoxGeometry(0.62, s, 0.7), ((rx + y) | 0) % 2 ? box : box2);
+      c.position.set(rx + 0.5, h + s / 2, y); c.castShadow = true; scene.add(c);
+    }
+  }
+  // goods on the shelf faces: a bin and a big emoji facing the aisle
+  for (const p of l.products) {
+    const face = p.side === 0 ? 1 : -1; // side 0 sits on the rack west of the aisle and faces east
+    const bin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.62), std('#f3efe4'));
+    bin.position.set(p.rack[0] + 0.46 * face, 0.55, p.rack[1]); scene.add(bin);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex(p.emoji), transparent: true }));
+    s.scale.set(0.8, 0.8, 1); s.position.set(p.rack[0] + 0.75 * face, 0.65, p.rack[1]); scene.add(s);
+  }
+  // hanging aisle signs
+  for (const a of l.aisles) {
+    const emoji = l.products.find(p => p.aisle === a.id).emoji;
+    const tex = textTexture([{ text: a.name, font: '700 92px "Barlow Condensed", sans-serif', color: '#1d2733', y: 120, x: 300 },
+      { text: emoji, font: `110px ${EMOJI_FONT}`, y: 126, x: 80 }], { w: 512, h: 256, bg: '#f2c230' });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.8), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
+    sign.position.set(a.cx, 3.4, 16.6); scene.add(sign);
+    for (const dx of [-1.4, 1.4]) {
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.2), std('#555'));
+      r.position.set(a.cx + dx, 4.9, 16.6); scene.add(r);
+    }
+  }
+  overview(false); resize();
+}
+
+function makeWorker(w) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.42, 6, 14), std(w.vest, { emissive: w.vest, emissiveIntensity: 0.12, roughness: 0.6 }));
+  body.position.y = 0.5; body.castShadow = true; g.add(body);
+  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.268, 0.268, 0.06, 18), std('#f4f4ee', { emissive: '#ffffff', emissiveIntensity: 0.25 }));
+  stripe.position.y = 0.52; g.add(stripe);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), std('#fbfbf6', { roughness: 0.35 }));
+  helmet.position.y = 0.9; helmet.castShadow = true; g.add(helmet);
+  for (const s of [-1, 1]) {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), std('#ffffff', { roughness: 0.2 }));
+    e.position.set(0.1 * s, 0.78, -0.22); g.add(e);
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), std('#111'));
+    p.position.set(0.1 * s, 0.78, -0.27); g.add(p);
+  }
+  scene.add(g);
+  const t = document.createElement('div');
+  t.className = 'tag';
+  t.innerHTML = '<div class="bubble" hidden></div><div class="carry"></div><div class="name"></div>';
+  t.querySelector('.name').textContent = w.name; t.querySelector('.name').style.color = w.vest;
+  overlay.appendChild(t); tags.set(w.id, t);
+  g.userData = { body, cur: { x: w.x, y: w.y, h: w.heading } };
+  return g;
+}
+
+function makeCar(c) {
+  const g = new THREE.Group();
+  const paint = std(c.hex, { metalness: 0.35, roughness: 0.4 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.55, 1.15), paint); body.position.y = 0.45; body.castShadow = true;
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.5, 1.0), paint); cab.position.set(-0.15, 0.95, 0); cab.castShadow = true;
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.17, 0.32, 1.02), std('#2a3b4d', { metalness: 0.6, roughness: 0.15 }));
+  glass.position.set(-0.15, 1.0, 0);
+  g.add(body, cab, glass);
+  const wheel = std('#1b1d20');
+  for (const [x, z] of [[-0.7, -0.6], [0.7, -0.6], [-0.7, 0.6], [0.7, 0.6]]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.2, 16), wheel);
+    w.rotation.x = Math.PI / 2; w.position.set(x, 0.24, z); g.add(w);
+  }
+  for (const z of [-0.4, 0.4]) {
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.1, 0.2), std('#fff7c0', { emissive: '#fff2a0', emissiveIntensity: 1.2 }));
+    l.position.set(1.11, 0.55, z); g.add(l);
+  }
+  g.position.set(-8, 0, 27.6);
+  scene.add(g);
+  const card = document.createElement('div');
+  card.className = 'card'; overlay.appendChild(card); cards.set(c.id, card);
+  g.userData = { lastHTML: '' };
+  return g;
+}
+
+function ringSVG(act, color) {
+  const n = act.length, R = 19, cx = 24, cy = 24, mx = Math.max(...act) || 1;
+  let s = '';
+  act.forEach((a, i) => {
+    const t = (i / n) * Math.PI * 2;
+    s += `<circle cx="${(cx + R * Math.sin(t)).toFixed(1)}" cy="${(cy - R * Math.cos(t)).toFixed(1)}" r="${(1.2 + 3.2 * a / mx).toFixed(1)}" fill="${color}" opacity="${(0.25 + 0.75 * a / mx).toFixed(2)}"/>`;
+  });
+  return `<svg width="48" height="48" viewBox="0 0 48 48" role="img" aria-label="heading ring">${s}</svg>`;
+}
+
+let S = null, lastFeed = '';
+const fmt = s => s == null ? '–' : `${Math.round(s)} s`;
+function updateUI(s) {
+  S = s;
+  $('s-done').textContent = s.stats.orders_done;
+  $('s-avg').textContent = fmt(s.stats.avg_order);
+  $('s-best').textContent = fmt(s.stats.best_order);
+  $('s-rate').textContent = s.stats.items_per_min == null ? '–' : s.stats.items_per_min.toFixed(1);
+  $('s-wait').textContent = s.stats.waiting;
+  $('s-miss').textContent = s.stats.orders_missed;
+  const m = Math.floor(s.t / 60);
+  $('clock').textContent = `Shift time ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${String(Math.floor(s.t % 60)).padStart(2, '0')}`;
+  $('pause').textContent = s.paused ? 'Resume' : 'Pause';
+
+  const sel = $('who');
+  if (sel.options.length !== s.workers.length) sel.innerHTML = s.workers.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
+  const camSel = $('cam');
+  if (camSel.options.length < 3 + s.workers.length)
+    camSel.innerHTML += s.workers.map(w => `<option value="w${w.id}">Follow ${esc(w.name)}</option>`).join('');
+
+  const ranked = [...s.workers].sort((a, b) => b.items - a.items);
+  $('crew').innerHTML = ranked.map((w, i) => `
+    <section class="w">
+      <div class="nm"><i class="vest" style="background:${w.vest}"></i>${esc(w.name)}
+        ${i === 0 && w.items > 0 ? '<span class="rank">top picker</span>' : ''}</div>
+      <div class="num"><b>${w.items}</b> delivered${w.avg != null ? `, ${Math.round(w.avg)} s avg` : ''}</div>
+      <div class="doing">${esc(w.doing)}${w.carrying.length ? ', carrying ' + w.carrying.map(c => c.emoji).join(' ') : ''}</div>
+      ${ringSVG(w.ring, w.vest)}
+      ${w.thought ? `<div class="think">“${esc(w.thought)}”</div>` : ''}
+      <ul>${w.felt.map(f => { const m = f.match(/^(.*) \((.*)\)$/); return m ? `<li>${esc(m[1])} <span>${esc(m[2])}</span></li>` : `<li>${esc(f)}</li>`; }).join('')}</ul>
+    </section>`).join('');
+
+  const key = JSON.stringify(s.log.slice(-1));
+  if (key !== lastFeed) {
+    lastFeed = key;
+    $('feed').innerHTML = s.log.map(e => `<div class="${e.kind}"><span class="t">${Math.floor(e.t / 60)}:${String(Math.floor(e.t % 60)).padStart(2, '0')}</span>${esc(e.text)}</div>`).join('');
+    $('feed').scrollTop = $('feed').scrollHeight;
+  }
+
+  for (const w of s.workers) {
+    if (!workers.has(w.id)) workers.set(w.id, makeWorker(w));
+    const t = tags.get(w.id), b = t.querySelector('.bubble');
+    const text = w.speech || '';
+    if (b.textContent !== text) b.textContent = text;
+    b.hidden = !text;
+    b.classList.toggle('thought', !!text && text === w.thought);
+    const carry = w.carrying.map(c => c.emoji).join('');
+    if (t.querySelector('.carry').textContent !== carry) t.querySelector('.carry').textContent = carry;
+  }
+  const live = new Set(s.cars.map(c => c.id));
+  for (const [id, g] of cars) if (!live.has(id)) { scene.remove(g); cards.get(id).remove(); cars.delete(id); cards.delete(id); }
+  for (const c of s.cars) {
+    if (!cars.has(c.id)) cars.set(c.id, makeCar(c));
+    const g = cars.get(c.id);
+    g.userData.car = c;
+    const left = Math.max(0, 1 - c.waited / c.patience);
+    const hue = Math.round(120 * left);
+    const html = `<div class="cust">${esc(c.customer)}</div>
+      <div class="goods">${c.items.map(i => `<i class="${i.done ? 'done' : i.claimed != null ? 'taken' : ''}" title="${esc(i.name)}">${i.emoji}</i>`).join('')}</div>
+      <div class="bar"><div style="width:${(left * 100).toFixed(0)}%;background:hsl(${hue} 65% 48%)"></div></div>
+      <div class="secs">${c.state === 'leaving' && !c.missed ? 'Delivered in ' + Math.round(c.waited) + ' s' : c.missed ? 'Gave up' : 'Waiting ' + Math.round(c.waited) + ' s'}</div>`;
+    if (g.userData.lastHTML !== html) { cards.get(c.id).innerHTML = html; g.userData.lastHTML = html; }
+  }
+  overlay.querySelectorAll('.pop').forEach(p => p.remove());
+  for (const p of s.pops) {
+    const d = document.createElement('div');
+    d.className = 'pop' + (p.big ? ' big' : ''); d.textContent = p.text;
+    d.dataset.bay = p.bay; d.dataset.age = p.age; overlay.appendChild(d);
+  }
+}
+
+async function poll() {
+  try {
+    if (!L) buildWorld(await (await fetch('/layout')).json());
+    updateUI(await (await fetch('/state', { cache: 'no-store' })).json());
+    $('err').textContent = '';
+  } catch (e) { $('err').textContent = 'Cannot reach the warehouse server. Is server.py running?'; }
+  setTimeout(poll, 250);
+}
+
+const v = new THREE.Vector3();
+function place(el, x, y, z) {
+  v.set(x, y, z).project(camera);
+  const r = renderer.domElement, ok = v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.15;
+  el.style.display = ok ? '' : 'none';
+  el.style.left = ((v.x + 1) / 2 * r.clientWidth) + 'px';
+  el.style.top = ((1 - v.y) / 2 * r.clientHeight) + 'px';
+}
+
+const clock = new THREE.Clock();
+const camGoal = new THREE.Vector3(), lookGoal = new THREE.Vector3();
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 0.1), time = clock.elapsedTime;
+  if (S) {
+    const k = 1 - Math.pow(0.002, dt);
+    for (const w of S.workers) {
+      const g = workers.get(w.id); if (!g) continue;
+      const c = g.userData.cur;
+      c.x += (w.x - c.x) * k; c.y += (w.y - c.y) * k;
+      let d = w.heading - c.h; d = Math.atan2(Math.sin(d), Math.cos(d)); c.h += d * k;
+      g.position.set(c.x, 0, c.y); g.rotation.y = -c.h;
+      g.userData.body.position.y = 0.5 + Math.abs(Math.sin(time * 7 + w.id)) * 0.04;
+      place(tags.get(w.id), c.x, 1.25, c.y);
+    }
+    for (const [id, g] of cars) {
+      const c = g.userData.car, bay = L.bays[c.bay];
+      const target = c.state === 'leaving' ? [W + 12, 27.6] : [bay.park[0], bay.park[1]];
+      const p = g.position, sp = 9 * dt;
+      if (c.state === 'leaving' && p.z < 27.5) p.z = Math.min(27.6, p.z + sp * 0.5);
+      else if (Math.abs(p.x - target[0]) > 0.05) { p.x += Math.sign(target[0] - p.x) * Math.min(sp, Math.abs(target[0] - p.x)); }
+      else if (Math.abs(p.z - target[1]) > 0.05) { p.z += Math.sign(target[1] - p.z) * Math.min(sp * 0.4, Math.abs(target[1] - p.z)); }
+      place(cards.get(id), p.x, 2.2, p.z);
+    }
+    overlay.querySelectorAll('.pop').forEach(el => {
+      const bay = L.bays[+el.dataset.bay], age = +el.dataset.age;
+      place(el, bay.drop[0], 1.4 + age * 0.4, bay.drop[1] - 0.6);
+      el.style.opacity = Math.max(0, 1 - age / 4);
+    });
+    // camera modes
+    if (cam === 'tour' || cam.startsWith('w')) {
+      let id = cam.startsWith('w') ? +cam.slice(1) : null;
+      if (cam === 'tour') {
+        if (time - tourAt > 12 || tourIndex < 0) { tourIndex = (tourIndex + 1) % (S.workers.length + 1); tourAt = time; }
+        id = tourIndex < S.workers.length ? S.workers[tourIndex].id : null;
+      }
+      if (id != null && workers.has(id)) {
+        const c = workers.get(id).userData.cur;
+        lookGoal.set(c.x + Math.sin(c.h) * 2, 0.6, c.y - Math.cos(c.h) * 2);
+        camGoal.set(c.x - Math.sin(c.h) * 8, 6.5, c.y + Math.cos(c.h) * 8);
+      } else { lookGoal.set(W / 2, 0, H / 2 + 1); camGoal.set(W / 2, 30, H + 22); }
+      camera.position.lerp(camGoal, 1 - Math.pow(0.05, dt));
+      controls.target.lerp(lookGoal, 1 - Math.pow(0.02, dt));
+    }
+  }
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+const post = body => fetch('/cmd', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+$('pause').onclick = () => post({ cmd: 'pause' });
+$('speed').onchange = e => post({ cmd: 'speed', value: e.target.value });
+$('cam').onchange = e => { cam = e.target.value; if (cam === 'overview') overview(false); if (cam === 'top') overview(true); tourIndex = -1; };
+const order = async () => {
+  const i = $('order'); if (!i.value.trim()) return;
+  const r = await post({ cmd: 'order', text: i.value.trim() });
+  i.value = ''; i.placeholder = r.ok ? `Ordered: ${r.items.join(', ')}` : r.error;
+};
+$('send-order').onclick = order;
+$('order').addEventListener('keydown', e => { if (e.key === 'Enter') order(); });
+const radio = () => {
+  const i = $('radio'); if (!i.value.trim()) return;
+  post({ cmd: 'radio', who: $('who').value, text: i.value.trim() }); i.value = '';
+};
+$('send-radio').onclick = radio;
+$('radio').addEventListener('keydown', e => { if (e.key === 'Enter') radio(); });
+
+resize(); poll(); frame();
+</script>
+</body>
+</html>
